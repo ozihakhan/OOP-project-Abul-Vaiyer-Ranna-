@@ -188,3 +188,124 @@ public AbulBhaiCooking() {
         return image.getSubimage(minX, minY, maxX - minX + 1, maxY - minY + 1);
     }
 
+private static int addBackgroundPixel(BufferedImage image, int x, int y, int width, int[] queue, int tail) {
+        int color = image.getRGB(x, y);
+        int red = (color >>> 16) & 255, green = (color >>> 8) & 255, blue = color & 255;
+        if (((color >>> 24) != 0) && red > 200 && green > 200 && blue > 190
+                && Math.abs(red - green) < 42 && Math.abs(green - blue) < 42) {
+            image.setRGB(x, y, color & 0x00ffffff);
+            queue[tail++] = y * width + x;
+        }
+        return tail;
+    }
+
+    private void animateCustomers() {
+        for (int i = orders.size() - 1; i >= 0; i--) {
+            Order order = orders.get(i);
+            if (order.leaving) {
+                order.x += 10;
+                if (order.x > getWidth() + 40) orders.remove(i);
+                continue;
+            }
+            double targetX = customerTargetX(i);
+            if (order.x < targetX) order.x = Math.min(targetX, order.x + 5.5);
+        }
+        animateChef();
+        repaint();
+    }
+
+    private double customerTargetX(int index) {
+        return getWidth() * (0.10 + 0.135 * index);
+    }
+
+    private double chefHomeX() {
+        return getWidth() * 0.50;
+    }
+
+    private void animateChef() {
+        if (servingOrder == null) return;
+        int customerIndex = orders.indexOf(servingOrder);
+        double home = chefHomeX();
+        double target;
+        if (chefPhase == 1) {
+            target = home + (servingOrder.food.key - 2.5) * getWidth() * 0.035;
+        } else if (chefPhase == 2) {
+            target = servingOrder.x + getWidth() * 0.045;
+        } else if (chefPhase == 3) {
+            if (System.currentTimeMillis() >= servingPauseUntil) chefPhase = 4;
+            return;
+        } else {
+            target = home;
+        }
+
+        if (moveChefToward(target)) {
+            if (chefPhase == 1) chefPhase = 2;
+            else if (chefPhase == 2) {
+                chefPhase = 3;
+                servingPauseUntil = System.currentTimeMillis() + 850;
+                feedback = "গ্রাহক টাকা দিচ্ছেন";
+                feedbackUntil = servingPauseUntil;
+            } else if (chefPhase == 4) finishServing(customerIndex);
+        }
+    }
+
+    private boolean moveChefToward(double target) {
+        double difference = target - chefX;
+        final double step = 14.0;
+        if (Math.abs(difference) <= step) {
+            chefX = target;
+            return true;
+        }
+        chefX += Math.signum(difference) * step;
+        return false;
+    }
+
+    private void finishServing(int customerIndex) {
+        if (servingOrder != null) {
+            servingOrder.leaving = true;
+            completed++;
+            best = Math.max(best, completed);
+            earnings += PAYMENT_TAKA;
+            feedback = "দারুণ! " + servingOrder.food.name + " পরিবেশন হয়েছে — ১০০ টাকা পেয়েছেন";
+            feedbackGood = true;
+            feedbackUntil = System.currentTimeMillis() + 1800;
+        }
+        servingOrder = null;
+        chefPhase = 0;
+        if (customerIndex < 0) chefX = chefHomeX();
+    }
+
+    private int pendingCount() {
+        int count = 0;
+        for (Order order : orders) if (!order.leaving) count++;
+        return count;
+    }
+
+    private void installControls() {
+        InputMap input = getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
+        ActionMap actions = getActionMap();
+        for (int key = 1; key <= 4; key++) {
+            final int foodKey = key;
+            input.put(KeyStroke.getKeyStroke(KeyEvent.VK_0 + key, 0), "serve" + key);
+            input.put(KeyStroke.getKeyStroke(KeyEvent.VK_NUMPAD0 + key, 0), "serve" + key);
+            int[] numpadWithoutNumLock = {
+                KeyEvent.VK_END, KeyEvent.VK_DOWN, KeyEvent.VK_PAGE_DOWN, KeyEvent.VK_LEFT
+            };
+            input.put(KeyStroke.getKeyStroke(numpadWithoutNumLock[key - 1], 0), "serve" + key);
+            actions.put("serve" + key, new AbstractAction() {
+                @Override public void actionPerformed(java.awt.event.ActionEvent event) { serve(foodKey); }
+            });
+        }
+        input.put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "start");
+        input.put(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0), "startSpace");
+        actions.put("start", new AbstractAction() {
+            @Override public void actionPerformed(java.awt.event.ActionEvent event) {
+                if (!started || gameOver) startGame();
+            }
+        });
+        actions.put("startSpace", new AbstractAction() {
+            @Override public void actionPerformed(java.awt.event.ActionEvent event) {
+                if (!started || gameOver) startGame();
+            }
+        });
+    }
