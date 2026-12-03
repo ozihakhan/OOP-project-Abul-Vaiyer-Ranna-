@@ -90,7 +90,7 @@ public class AbulBhaiCooking extends JPanel {
     private double chefX;
     private long servingPauseUntil;
 
-//initialize game panel and prepare customer sprites
+
 
 public AbulBhaiCooking() {
         setFocusable(true);
